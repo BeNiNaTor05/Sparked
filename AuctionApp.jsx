@@ -6,9 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Gavel, Clock3, Search, Trophy, ShoppingCart, Store,
   Bell, Flame, Package, TrendingUp, CheckCircle, XCircle,
+  Pill, Trash2, PencilLine, Plus,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -315,6 +317,260 @@ function SellerDashboard() {
   );
 }
 
+// ─── My Supplements ────────────────────────────────────────────────────────────
+
+const SUPP_TYPES = [
+  "Pre-workout", "Protein", "Vitamin", "Mineral", "Amino Acid",
+  "Fat Burner", "Creatine", "Greens / Superfoods", "Sleep / Recovery", "Other",
+];
+
+const EMPTY_SUPP = {
+  name: "", brand: "", type: "", servingSize: "", servingsPerContainer: "",
+  servingsLeft: "", expiryDate: "", cost: "", notes: "",
+};
+
+function ServingsBar({ total, left }) {
+  const pct = total > 0 ? Math.min(100, Math.round((left / total) * 100)) : 0;
+  const color = pct > 50 ? "bg-emerald-500" : pct > 20 ? "bg-amber-400" : "bg-red-400";
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between text-xs text-slate-500">
+        <span>{left} / {total} servings left</span>
+        <span>{pct}%</span>
+      </div>
+      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+        <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function SupplementCard({ supp, onEdit, onDelete }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.2 }}>
+      <Card className="rounded-2xl border-0 shadow-sm overflow-hidden h-full flex flex-col">
+        <div className="p-4 bg-gradient-to-br from-violet-50 to-slate-100 flex items-start justify-between gap-3">
+          <div>
+            <span className="inline-block rounded-full bg-violet-100 text-violet-700 text-xs px-2.5 py-0.5 mb-2">
+              {supp.type || "Supplement"}
+            </span>
+            <h3 className="font-semibold leading-tight">{supp.name}</h3>
+            <p className="text-sm text-slate-500 mt-0.5">{supp.brand}</p>
+          </div>
+          <div className="flex gap-1 shrink-0">
+            <button onClick={() => onEdit(supp)} className="p-1.5 rounded-xl hover:bg-white/70 text-slate-400 hover:text-slate-700 transition-colors">
+              <PencilLine className="h-4 w-4" />
+            </button>
+            <button onClick={() => onDelete(supp.id)} className="p-1.5 rounded-xl hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <CardContent className="p-4 space-y-3 flex flex-col flex-1">
+          {supp.servingsPerContainer && supp.servingsLeft !== "" && (
+            <ServingsBar total={Number(supp.servingsPerContainer)} left={Number(supp.servingsLeft)} />
+          )}
+
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            {supp.servingSize && (
+              <div><p className="text-slate-400 text-xs">Serving size</p><p className="font-medium">{supp.servingSize}</p></div>
+            )}
+            {supp.cost && (
+              <div><p className="text-slate-400 text-xs">Cost paid</p><p className="font-medium">{currency(supp.cost)}</p></div>
+            )}
+            {supp.expiryDate && (
+              <div className="col-span-2">
+                <p className="text-slate-400 text-xs">Expires</p>
+                <p className="font-medium">{new Date(supp.expiryDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</p>
+              </div>
+            )}
+          </div>
+
+          {supp.notes && (
+            <p className="text-sm text-slate-500 border-t pt-3 mt-auto">{supp.notes}</p>
+          )}
+        </CardContent>
+      </Card>
+    </motion.div>
+  );
+}
+
+function MySupplements() {
+  const [supplements, setSupplements] = useState([]);
+  const [form, setForm]               = useState(EMPTY_SUPP);
+  const [errors, setErrors]           = useState({});
+  const [editingId, setEditingId]     = useState(null);
+  const [showForm, setShowForm]       = useState(false);
+  const formRef                       = useRef(null);
+
+  function field(key) {
+    return (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  }
+
+  function validate() {
+    const e = {};
+    if (!form.name.trim())  e.name = true;
+    if (!form.brand.trim()) e.brand = true;
+    return e;
+  }
+
+  function openAdd() {
+    setForm(EMPTY_SUPP);
+    setErrors({});
+    setEditingId(null);
+    setShowForm(true);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+
+  function openEdit(supp) {
+    setForm({ ...supp });
+    setErrors({});
+    setEditingId(supp.id);
+    setShowForm(true);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+
+  function handleSave() {
+    const e = validate();
+    if (Object.keys(e).length) { setErrors(e); return; }
+    if (editingId !== null) {
+      setSupplements((prev) => prev.map((s) => s.id === editingId ? { ...form, id: editingId } : s));
+    } else {
+      setSupplements((prev) => [...prev, { ...form, id: Date.now() }]);
+    }
+    setForm(EMPTY_SUPP);
+    setErrors({});
+    setEditingId(null);
+    setShowForm(false);
+  }
+
+  function handleDelete(id) {
+    setSupplements((prev) => prev.filter((s) => s.id !== id));
+    if (editingId === id) { setShowForm(false); setEditingId(null); }
+  }
+
+  const inputCls = (key) =>
+    `rounded-2xl ${errors[key] ? "border-red-400 focus-visible:ring-red-300" : ""}`;
+
+  return (
+    <div className="space-y-6">
+      {/* Header row */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">My Supplements</h2>
+          <p className="text-sm text-slate-500">{supplements.length} supplement{supplements.length !== 1 ? "s" : ""} tracked</p>
+        </div>
+        <Button className="rounded-2xl gap-1.5" onClick={openAdd}>
+          <Plus className="h-4 w-4" />Add supplement
+        </Button>
+      </div>
+
+      {/* Add / Edit form */}
+      <AnimatePresence>
+        {showForm && (
+          <motion.div ref={formRef} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
+            <Card className="rounded-2xl border-0 shadow-sm">
+              <CardHeader>
+                <CardTitle>{editingId !== null ? "Edit supplement" : "Add a supplement"}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid md:grid-cols-2 gap-4">
+
+                {/* Name */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Product name *</label>
+                  <Input className={inputCls("name")} placeholder="e.g. Ashwagandha 60ct" value={form.name} onChange={field("name")} />
+                  {errors.name && <p className="text-xs text-red-500">Required</p>}
+                </div>
+
+                {/* Brand */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Brand *</label>
+                  <Input className={inputCls("brand")} placeholder="e.g. Sparked" value={form.brand} onChange={field("brand")} />
+                  {errors.brand && <p className="text-xs text-red-500">Required</p>}
+                </div>
+
+                {/* Type */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Type</label>
+                  <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v }))}>
+                    <SelectTrigger className="rounded-2xl"><SelectValue placeholder="Select type" /></SelectTrigger>
+                    <SelectContent>
+                      {SUPP_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Serving size */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Serving size</label>
+                  <Input className="rounded-2xl" placeholder="e.g. 2 capsules / 30g" value={form.servingSize} onChange={field("servingSize")} />
+                </div>
+
+                {/* Servings per container */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Servings per container</label>
+                  <Input className="rounded-2xl" type="number" min="1" placeholder="e.g. 60" value={form.servingsPerContainer} onChange={field("servingsPerContainer")} />
+                </div>
+
+                {/* Servings left */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Servings remaining</label>
+                  <Input className="rounded-2xl" type="number" min="0" placeholder="e.g. 42" value={form.servingsLeft} onChange={field("servingsLeft")} />
+                </div>
+
+                {/* Expiry */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Expiry date</label>
+                  <Input className="rounded-2xl" type="date" value={form.expiryDate} onChange={field("expiryDate")} />
+                </div>
+
+                {/* Cost */}
+                <div className="space-y-1">
+                  <label className="text-sm font-medium">Cost paid ($)</label>
+                  <Input className="rounded-2xl" type="number" min="0" step="0.01" placeholder="e.g. 24.99" value={form.cost} onChange={field("cost")} />
+                </div>
+
+                {/* Notes */}
+                <div className="space-y-1 md:col-span-2">
+                  <label className="text-sm font-medium">Notes / goals</label>
+                  <Textarea className="rounded-2xl resize-none" rows={3} placeholder="e.g. Taking for sleep quality, 1 at night before bed" value={form.notes} onChange={field("notes")} />
+                </div>
+
+                <div className="md:col-span-2 flex gap-3">
+                  <Button className="rounded-2xl" onClick={handleSave}>
+                    {editingId !== null ? "Save changes" : "Add supplement"}
+                  </Button>
+                  <Button variant="outline" className="rounded-2xl" onClick={() => { setShowForm(false); setErrors({}); }}>
+                    Cancel
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Cards grid */}
+      {supplements.length === 0 && !showForm ? (
+        <div className="flex flex-col items-center justify-center py-20 text-slate-400 rounded-2xl border-2 border-dashed border-slate-200">
+          <Pill className="h-10 w-10 mb-3 opacity-30" />
+          <p className="text-base font-medium">No supplements added yet</p>
+          <p className="text-sm mt-1">Click &ldquo;Add supplement&rdquo; to start tracking your stack.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <AnimatePresence>
+            {supplements.map((supp) => (
+              <SupplementCard key={supp.id} supp={supp} onEdit={openEdit} onDelete={handleDelete} />
+            ))}
+          </AnimatePresence>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main app ──────────────────────────────────────────────────────────────────
 
 export default function SparkedAuctionApp() {
@@ -441,6 +697,7 @@ export default function SparkedAuctionApp() {
             <TabsTrigger value="market"  className="rounded-xl">Marketplace</TabsTrigger>
             <TabsTrigger value="seller"  className="rounded-xl">Seller dashboard</TabsTrigger>
             <TabsTrigger value="orders"  className="rounded-xl">Orders</TabsTrigger>
+            <TabsTrigger value="my-supplements" className="rounded-xl">My Supplements</TabsTrigger>
           </TabsList>
 
           {/* ── Marketplace ── */}
@@ -510,6 +767,11 @@ export default function SparkedAuctionApp() {
           {/* ── Seller dashboard ── */}
           <TabsContent value="seller">
             <SellerDashboard />
+          </TabsContent>
+
+          {/* ── My Supplements ── */}
+          <TabsContent value="my-supplements">
+            <MySupplements />
           </TabsContent>
 
           {/* ── Orders ── */}
